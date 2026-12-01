@@ -253,6 +253,7 @@ footer { border-top: 1px solid var(--border); padding: 25px 0 32px; font-size: 1
 [data-theme=dark] .markdown-body pre :is(.hljs-meta, .hljs-subst) { color: #cfb2ee; }
 .markdown-body blockquote { margin-inline: 0; padding: .15em 1em; border-inline-start: 3px solid var(--decoration); background: var(--soft); }
 .markdown-body img { max-width: 100%; height: auto; }
+.markdown-body .katex-block { overflow-x: auto; padding-block: .25em; }
 .markdown-body hr { border: 0; border-top: 1px solid var(--border); }
 .markdown-table { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin-block: 1em; }
 .markdown-table table { width: 100%; min-width: 420px; border-collapse: collapse; font-size: .92em; }

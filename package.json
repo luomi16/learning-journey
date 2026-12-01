@@ -9,6 +9,7 @@
     "editor": "node --env-file=.env editor/server.mjs"
   },
   "dependencies": {
+    "@vscode/markdown-it-katex": "^1.1.2",
     "highlight.js": "^11.12.0",
     "markdown-it": "^15.0.3"
   }

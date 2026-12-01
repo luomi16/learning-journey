@@ -26,6 +26,46 @@ async function assets(directory) {
     return Object.fromEntries(['style', 'app', 'entries', 'library'].map(name => [name, files.find(file => new RegExp(`^${name}\\.[a-f0-9]{12}\\.`).test(file))]));
 }
 
+test('published notes render inline and display math without changing literal dollars', async t => {
+    const directory = await fixture(t);
+    await writeFile(join(directory, 'knowledge/concept.md'), [
+        '---', 'title: Equations', '---', '',
+        'The mask is $M$. Prices are $5 and $10. Code uses `$M$`.', '',
+        String.raw`$$p_i=\frac{a_i}{b_i}$$`, '',
+        '$$', String.raw`\sqrt{x}`, '$$', '',
+        '```text', '$M$', '```'
+    ].join('\n'));
+    build(directory);
+
+    const html = await readFile(join(directory, 'dist/knowledge/concept.html'), 'utf8');
+    assert.match(html, /<math [^>]+><semantics><mrow><mi>M<\/mi>/);
+    assert.equal((html.match(/display="block"/g) || []).length, 2);
+    assert.match(html, /<mfrac>/);
+    assert.match(html, /<msqrt>/);
+    assert.match(html, /Prices are \$5 and \$10\. Code uses <code>\$M\$<\/code>/);
+    assert.match(html, /<code class="language-text">\$M\$\n<\/code>/);
+});
+
+test('note and knowledge images are copied beside their rendered pages', async t => {
+    const directory = await fixture(t);
+    const image = Buffer.from('89504e470d0a1a0a', 'hex');
+    await mkdir(join(directory, 'notes/figures/nested'), { recursive: true });
+    await mkdir(join(directory, 'knowledge/images'));
+    await writeFile(join(directory, 'notes/figures/nested/Diagram 1.png'), image);
+    await writeFile(join(directory, 'notes/figures/nested/draft.md'), 'Unpublished draft');
+    await writeFile(join(directory, 'knowledge/images/diagram.png'), image);
+    await writeFile(join(directory, 'notes/detail.md'), '---\ntitle: Note\n---\n![Diagram](figures/nested/Diagram%201.png)');
+    await writeFile(join(directory, 'knowledge/concept.md'), '---\ntitle: Concept\n---\n![Diagram](images/diagram.png)');
+    build(directory);
+
+    const dist = join(directory, 'dist');
+    assert.match(await readFile(join(dist, 'notes/detail.html'), 'utf8'), /src="figures\/nested\/Diagram%201\.png"/);
+    assert.match(await readFile(join(dist, 'knowledge/concept.html'), 'utf8'), /src="images\/diagram\.png"/);
+    assert.deepEqual(await readFile(join(dist, 'notes/figures/nested/Diagram 1.png')), image);
+    assert.deepEqual(await readFile(join(dist, 'knowledge/images/diagram.png')), image);
+    assert.deepEqual(await readdir(join(dist, 'notes/figures/nested')), ['Diagram 1.png']);
+});
+
 test('daily entries can contain only a date or use free-form Markdown', async t => {
     const directory = await fixture(t);
     await writeFile(join(directory, 'content/empty.md'), '---\ndate: 2026-11-21\n---');

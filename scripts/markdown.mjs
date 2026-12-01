@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import markdownItKatex from '@vscode/markdown-it-katex';
 import hljs from 'highlight.js/lib/core';
 import python from 'highlight.js/lib/languages/python';
 
@@ -10,6 +11,10 @@ export function createMarkdown() {
             if (!['python', 'py', 'python3'].includes(language.toLowerCase())) return '';
             return hljs.highlight(code, { language: 'python' }).value;
         }
+    }).use(markdownItKatex.default, {
+        output: 'mathml',
+        throwOnError: false,
+        trust: false
     });
 
     // Markdown tables use bare <br> tags for line breaks inside a cell.

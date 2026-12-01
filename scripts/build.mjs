@@ -143,10 +143,26 @@ const days = [...grouped].map(([date, documents]) => {
     const reflections = documents.map(document => document.reflections).join('');
     return { date, title, categories, tag: tags.join(' · '), papers, outputs, reflections };
 });
+async function copyImages(source, destination) {
+    const entries = await readdir(source, { withFileTypes: true }).catch(error => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    });
+    for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue;
+        if (entry.isDirectory()) {
+            await copyImages(`${source}/${entry.name}`, `${destination}/${entry.name}`);
+        } else if (entry.isFile() && /\.(?:avif|gif|ico|jpe?g|png|svg|webp)$/i.test(entry.name)) {
+            await mkdir(destination, { recursive: true });
+            await copyFile(`${source}/${entry.name}`, `${destination}/${entry.name}`);
+        }
+    }
+}
 await mkdir('dist', { recursive: true });
 for (const file of ['index.html', 'style.css', 'app.js']) await copyFile(file, `dist/${file}`);
 for (const [directory, documents] of [['notes', notes], ['knowledge', concepts]]) {
     await mkdir(`dist/${directory}`, { recursive: true });
+    await copyImages(directory, `dist/${directory}`);
     // Removed source notes must not survive in the published output.
     const activePages = new Set(documents.map(document => `${document.slug}.html`));
     for (const file of await readdir(`dist/${directory}`)) {

@@ -69,14 +69,15 @@ test('conflicting file versions cannot overwrite IDE changes', async t => {
     assert.equal((await f.post({ path: 'knowledge/concept.md', sha, content: document + 'Changed' })).status, 409);
     assert.equal(f.writes(), 0);
 });
-test('valid content is built before committing, preview escapes HTML and highlights Python', async t => {
+test('valid content is built before committing, preview renders math and highlights Python safely', async t => {
     const f = await fixture(t);
     const response = await f.post({ path: 'knowledge/concept.md', sha, content: document + 'Changed' });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).commit, commit);
     assert.equal(f.writes(), 1);
-    const preview = await f.request(f.base + '/api/preview', { method: 'POST', headers: { Cookie: f.cookie, Origin: 'http://localhost', 'X-CSRF-Token': f.session.csrf }, body: JSON.stringify({ content: '<script>alert(1)</script>\n\n```python\ndef example():\n    return 1\n```' }) });
+    const preview = await f.request(f.base + '/api/preview', { method: 'POST', headers: { Cookie: f.cookie, Origin: 'http://localhost', 'X-CSRF-Token': f.session.csrf }, body: JSON.stringify({ content: '<script>alert(1)</script>\n\n$x$\n\n```python\ndef example():\n    return 1\n```' }) });
     const { html } = await preview.json();
     assert(!html.includes('<script>'));
+    assert.match(html, /<math [^>]+><semantics><mrow><mi>x<\/mi>/);
     assert(html.includes('hljs-keyword'));
 });

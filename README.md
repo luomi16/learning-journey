@@ -8,12 +8,13 @@ Requires Node.js 18+ and Python 3. Open a terminal in the cloned project folder 
 
 ```sh
 cd learning-journey
+npm ci
 npm run dev
 ```
 
-Open http://localhost:4173. After editing content, run `npm run build` and refresh. No dependency installation is needed.
+Open http://localhost:4173. After editing content, run `npm run build` and refresh.
 
 The included day, papers, authors, links, and notes are instructional placeholders. The example date is not a real reading record; replace it with your own date.
 
 npm run editor
-npm run build 
+npm run build

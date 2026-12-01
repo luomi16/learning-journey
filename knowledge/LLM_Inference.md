@@ -1,10 +1,8 @@
 ---
-title: LLM Inference
+title: LLM Inference: The Complete Workflow
 date: 2026-11-30
 tag: Learning
 ---
-
-# LLM Inference: The Complete Workflow
 
 LLM inference uses a pretrained model to generate output without updating its parameters. This guide assumes a decoder-only Transformer with 32 layers, hidden dimension 4096, 32 attention heads, head dimension 128, vocabulary size 32,000 and batch size 1. These are illustrative dimensions.
 
@@ -12,9 +10,36 @@ LLM inference uses a pretrained model to generate output without updating its pa
 
 ![Inference pipeline](images/pipeline.png)
 
+Phase 1 - **Prefill**: Build KV Cache for all transformer layer
+
+Phase 2 - Autoregressive **Decoding**: Repeat until EOS or a stopping condition is met
+
 ## 2. Tokenization and embedding
 
-The prompt `The capital of France is` is split into tokens, then mapped to integer IDs. Assuming five tokens, the input shape is `[1, 5]`. A learned embedding matrix of shape `[32000, 4096]` maps each ID to a vector. The resulting tensor has shape `[1, 5, 4096]`.
+The first step is converting human-readable text into discrete token IDs.
+
+![Tokenization](images/Tokenization.png)
+
+The resulting input is a vector of integers:
+$$
+x=[791,6864,315,9822,374]
+$$
+
+Its tensor shape is: $[B,T]=[1,5]$, where $T$ is the sequence length.
+
+Tokenization is typically performed on the CPU. Common tokenization methods include BPE、SentencePiece、Byte-level BPE.
+
+Example: hypothetical 7B-parameter Transformer
+|Parameter	| Example value |
+|---|---|
+|Transformer layers $L$	| 32 |
+|Hidden dimension $d$ |	4096 |
+|Attention heads $H$ |	32 |
+|Head dimension $d_h$ |	128 |
+|Vocabulary size $V$ |	32,000|
+|Batch size $B$ |	1 |
+
+![embedding](images/embedding.png)
 
 ## 3. Transformer forward pass
 
@@ -24,21 +49,49 @@ Each layer applies normalization, self-attention, a feed-forward network and res
 
 ### Self-attention
 
+Self-attention allows each token to retrieve relevant information from previous tokens.
+
+#### Step 1：Compute Q、K、V
+
 $$Q=XW_Q,\quad K=XW_K,\quad V=XW_V$$
 
-For standard multi-head attention, each projected tensor has shape `[1, 32, 5, 128]`.
+Query (Q): What information am I looking for?
 
-$$\operatorname{Attention}(Q,K,V)=\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_h}}+M\right)V$$
+Key (K): What information can I be matched with?
+
+Value (V): What information do I actually provide?
+
+For standard multi-head attention, each projected tensor has shape $[B,H,T,d_h]=[1,32,5,128]$.
+
+#### Step 2：Compute Attention Scores
+
+$$A=\frac{QK^\top}{\sqrt{d_h}}$$
+
+Decoder-only LLM 有一个限制：当前 token 不能看到未来的 token。-> causal mask
+
+$$A=\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_h}}+M\right)$$
 
 The causal mask $M$ prevents access to future tokens. RoPE commonly encodes positional information in queries and keys.
 
 ![Causal attention](images/causal_attention.png)
+
+这就是为什么 Prefill 可以把所有输入 token 并行处理，同时不破坏自回归模型的因果结构。
+
+也是 Jupiter 可以将输入序列拆成多个 chunk 进行流水线处理的理论基础。
+
+#### Step 3：对 Value 加权求和
+
+$$\operatorname{Attention}(Q,K,V)=\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_h}}+M\right)V$$
 
 ### Feed-forward network
 
 $$\operatorname{FFN}(x)=W_2\sigma(W_1x)$$
 
 Modern models often use gated variants such as SwiGLU. An illustrative FFN expands 4096 dimensions to 11008 and projects back. After all layers, the hidden tensor remains `[1, 5, 4096]`.
+
+FFN 不需要不同 token 之间进行信息交互，因此非常适合并行化。
+
+这也是 TPI-LLM 能够沿着 FFN 的 Intermediate Dimension 切分权重的原因。
 
 ## 4. LM head and token selection
 
@@ -48,7 +101,9 @@ $$\ell=h_T W_{\mathrm{LM}},\qquad W_{\mathrm{LM}}\in\mathbb{R}^{4096\times32000}
 
 $$p_i=\frac{\exp(\ell_i/\tau)}{\sum_j\exp(\ell_j/\tau)}$$
 
-Temperature $\tau$ controls the sampling distribution. Greedy decoding selects the largest logit; top-k and top-p sampling restrict candidate tokens. Suppose the first generated token is ` Paris`.
+Temperature $\tau$ controls the sampling distribution. Lower temperature makes predictions more deterministic. Higher temperature makes the distribution more diverse.
+
+The model then selects a token using a decoding strategy such as greedy decoding(选择概率最高的 token), temperature sampling(调整概率分布的尖锐程度), top-k sampling(只在概率最高的 K 个 token 中采样), or top-p sampling(在累计概率达到 P 的候选集合中采样).
 
 ## 5. Prefill and decoding
 
@@ -58,7 +113,24 @@ $$P(y_{1:N}\mid x)=\prod_{t=1}^{N}P(y_t\mid x,y_{1:t-1})$$
 
 ![Prefill and decoding](images/kv_cache.png)
 
+
+Phase 1: Prefill
+
+Prefill 主要完成两件事：
+1. 计算全部输入 token 在每层 Transformer 中的表示，并保存 K、V。
+2. 使用最后一个位置的输出预测第一个新 token。
+
+![Prefill](images/Prefill.png)
+
+Phase 2: Decoding
+
+After generating the first token, the model feeds that token back into itself to predict the next one. This process is called autoregressive generation.
+
+![decoding](images/decoding.png)
+
 ## 6. KV cache
+
+![kv_cache2](kv_cache2.png)
 
 The KV cache stores keys and values for previous token positions at every Transformer layer. Instead of recomputing all previous hidden states, each decoding step computes only the new position's projections and appends its keys and values to the cache.
 
