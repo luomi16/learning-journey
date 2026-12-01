@@ -1,5 +1,5 @@
 ---
-title: Notes for LLMEdger
+title: Notes on LLMEdger
 date: 2026-11-19
 tag: Edge LLM Inference
 paper: https://ieeexplore.ieee.org/document/11619227

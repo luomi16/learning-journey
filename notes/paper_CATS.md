@@ -1,5 +1,5 @@
 ---
-title: Notes for CATS
+title: Notes on CATS
 date: 2026-11-19
 tag: Multi-Cloud Workflow Scheduling
 paper: https://doi.org/10.1109/CLOUD-SUMMIT64795.2025.00028

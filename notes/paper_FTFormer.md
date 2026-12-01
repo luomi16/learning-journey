@@ -1,5 +1,5 @@
 ---
-title: Notes for FTFormer
+title: Notes on FTFormer
 date: 2026-11-18
 tag: Federated Split Learning
 paper: https://ieeexplore.ieee.org/document/11044444
