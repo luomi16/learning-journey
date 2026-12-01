@@ -1,4 +1,5 @@
 const $ = selector => document.querySelector(selector);
+const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 let session, current, savedDraft, previewTimer, previewVersion = 0, busy = false, publishTimer;
 const status = message => { $('#status').textContent = message; };
 async function api(path, body) {
@@ -9,7 +10,7 @@ async function api(path, body) {
     return data;
 }
 function syncMetadata() {
-    const header = $('#source').value.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+    const header = $('#source').value.match(frontMatter);
     for (const field of ['title', 'date', 'tag']) {
         $(`#meta-${field}`).value = header?.[1].match(new RegExp(`^${field}:[ \t]*(.*)$`, 'm'))?.[1] || '';
         $(`#meta-${field}`).disabled = !header || busy;
@@ -17,7 +18,7 @@ function syncMetadata() {
 }
 for (const field of ['title', 'date', 'tag']) $(`#meta-${field}`).addEventListener('input', () => {
     const source = $('#source').value;
-    const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+    const match = source.match(frontMatter);
     if (!match) return;
     const value = $(`#meta-${field}`).value.replace(/[\r\n]/g, ' ');
     const pattern = new RegExp(`^${field}:.*$`, 'm');

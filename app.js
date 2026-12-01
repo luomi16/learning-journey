@@ -32,8 +32,13 @@ if ($('#timeline')) {
     function timeline(entries) {
         return entries.map(entry => {
             const category = entry.categories.length === 1 ? entry.categories[0] : 'Learning';
+            const title = entry.title ? `<h3>${esc(entry.title)}</h3>` : '';
+            const reflections = entry.reflections ? `<div class="markdown-body">${entry.reflections}</div>` : '';
             const papers = entry.papers.map(paper => `<div class="paper-block"><div class="section"><h4>Paper</h4><p><a href="${esc(paper.url)}" target="_blank" rel="noopener noreferrer">${esc(paper.title)}</a></p></div><div class="section"><h4>Takeaways</h4>${paper.takeaways}</div></div>`).join('');
-            return `<article class="entry ${esc(category.toLowerCase())}">${dateMarker(entry.date)}<div class="line"><span></span></div><div class="card"><h3>${esc(entry.title)}</h3>${papers}<div class="section day-outputs"><h4>Outputs</h4>${entry.outputs}</div><div class="card-foot"><span>Read. Reflect. Connect.</span><span class="ribbon" aria-hidden="true">୨୧</span></div></div></article>`;
+            const outputs = entry.outputs ? `<div class="section day-outputs"><h4>Outputs</h4>${entry.outputs}</div>` : '';
+            const content = title + reflections + papers + outputs;
+            const card = content ? `<div class="card">${content}<div class="card-foot"><span>Read. Reflect. Connect.</span><span class="ribbon" aria-hidden="true">୨୧</span></div></div>` : '';
+            return `<article class="entry ${esc(category.toLowerCase())}">${dateMarker(entry.date)}<div class="line"><span></span></div>${card}</article>`;
         }).join('');
     }
     function groupReadings(items) {
@@ -82,7 +87,7 @@ if ($('#timeline')) {
         const query = $('#search').value.toLowerCase().trim();
         let shown;
         if (view === 'timeline') {
-            shown = entries.filter(entry => matches(query, entry.title, entry.tag, entry.date, entry.papers.map(paper => `${paper.title} ${text(paper.takeaways)}`).join(' ')));
+            shown = entries.filter(entry => matches(query, entry.title, entry.tag, entry.date, text(entry.reflections), entry.papers.map(paper => `${paper.title} ${text(paper.takeaways)}`).join(' ')));
         } else if (view === 'papers') {
             shown = groupReadings(library.papers).map(day => ({ ...day, papers: day.papers.filter(paper => matches(query, paper.title, paper.authors, paper.published, day.date)) })).filter(day => day.papers.length);
         } else {

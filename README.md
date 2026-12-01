@@ -7,6 +7,7 @@ A quiet place to track daily reading, connect ideas, and keep useful notes. Whit
 Requires Node.js 18+ and Python 3. Open a terminal in the cloned project folder and run:
 
 ```sh
+cd learning-journey
 npm run dev
 ```
 

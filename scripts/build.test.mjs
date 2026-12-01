@@ -26,6 +26,33 @@ async function assets(directory) {
     return Object.fromEntries(['style', 'app', 'entries', 'library'].map(name => [name, files.find(file => new RegExp(`^${name}\\.[a-f0-9]{12}\\.`).test(file))]));
 }
 
+test('daily entries can contain only a date or use free-form Markdown', async t => {
+    const directory = await fixture(t);
+    await writeFile(join(directory, 'content/empty.md'), '---\ndate: 2026-11-21\n---');
+    await writeFile(join(directory, 'content/reflection.md'), [
+        '---', 'date: 2026-11-22', '---', '',
+        'Today I revisited a [concept](knowledge/concept).', '',
+        '## Takeaways', '', '**One new idea.**', '',
+        '```text', '#### Paper', '```', '', '#### Paper', ''
+    ].join('\n'));
+    build(directory);
+
+    const [reflection, empty, research] = JSON.parse(await readFile(join(directory, 'dist/entries.json'), 'utf8'));
+    assert.equal(reflection.title, '');
+    assert.deepEqual(reflection.categories, []);
+    assert.deepEqual(reflection.papers, []);
+    assert.equal(reflection.outputs, '');
+    assert.match(reflection.reflections, /href="\.\/knowledge\/concept\.html"/);
+    assert.match(reflection.reflections, /<h2>Takeaways<\/h2>/);
+    assert.match(reflection.reflections, /<strong>One new idea\.<\/strong>/);
+    assert.match(reflection.reflections, /<code class="language-text">#### Paper\n<\/code>/);
+    assert.doesNotMatch(reflection.reflections, /<h4>Paper<\/h4>/);
+    assert.equal(empty.date, '2026-11-21');
+    assert.equal(empty.reflections, '');
+    assert.equal(research.papers[0].title, 'Example paper');
+    assert.match(research.outputs, /notes\/detail\.html/);
+});
+
 test('root and nested pages share content-addressed CSS, JS and data', async t => {
     const directory = await fixture(t);
     build(directory);

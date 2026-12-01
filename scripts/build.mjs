@@ -6,14 +6,14 @@ async function load(directory) {
     const files = await readdir(directory).catch(error => { if (error.code === 'ENOENT') return []; throw error; });
     return Promise.all(files.filter(file => file.endsWith('.md')).map(async file => {
         const raw = await readFile(`${directory}/${file}`, 'utf8');
-        const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+        const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/);
         if (!match) throw new Error(`${file}: missing front matter`);
         const meta = Object.fromEntries(match[1].split(/\r?\n/).map(line => {
             const i = line.indexOf(':');
             if (i < 1) throw new Error(`${file}: invalid metadata`);
             return [line.slice(0, i).trim(), line.slice(i + 1).trim()];
         }));
-        if (!meta.title) throw new Error(`${file}: missing title`);
+        if (directory !== 'content' && !meta.title) throw new Error(`${file}: missing title`);
         const slug = file.slice(0, -3);
         if (!/^[a-zA-Z0-9_-]+$/.test(slug)) throw new Error(`${file}: use letters, numbers, hyphens or underscores in filenames`);
         return { ...meta, slug, body: match[2], source: `${directory}/${file}` };
@@ -40,7 +40,7 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const page = target.replace(/\.md$/, '');
     if (/^(notes|knowledge)\//.test(page) && !page.endsWith('.html')) {
         if (!targets.has(page)) throw new Error(`Unknown internal link: ${href}`);
-        link.attrSet('href', `../${page}.html${fragment ? '#' + fragment : ''}`);
+        link.attrSet('href', `${env.rootPage ? '.' : '..'}/${page}.html${fragment ? '#' + fragment : ''}`);
     }
     if (/^https?:\/\//.test(href)) {
         link.attrSet('target', '_blank');
@@ -68,47 +68,64 @@ function blocks(text, prefix, labelLinkedPages = false) {
     }).join('');
 }
 function sections(body) {
-    return body.trim().split(/^#{2,4} /m).filter(Boolean).map(part => {
-        const [title, ...lines] = part.trim().split('\n');
-        return { title, body: lines.join('\n').trim() };
+    const lines = body.split(/\r?\n/);
+    const tokens = markdown.parse(body, {});
+    const headings = [{ title: '', start: 0, bodyStart: 0 }];
+    for (const [index, token] of tokens.entries()) {
+        if (token.type === 'heading_open' && token.level === 0 && /^h[2-4]$/.test(token.tag)) {
+            const [start, bodyStart] = token.map;
+            headings.push({ title: tokens[index + 1].content.trim(), start, bodyStart });
+        }
+    }
+    return headings.map(({ title, start, bodyStart }, index) => {
+        const end = headings[index + 1]?.start ?? lines.length;
+        return { title, body: lines.slice(bodyStart, end).join('\n').trim(), source: lines.slice(start, end).join('\n') };
     });
 }
-function paperLink(body, source) {
+function paperLink(body) {
     const links = [...body.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)].map(match => ({ label: match[1], url: match[2] }));
-    if (!links.length) throw new Error(`${source}: each Paper section needs a paper title and HTTP(S) link`);
+    if (!links.length) return;
     const authors = body.match(/^Authors:[ \t]*(.*)$/im)?.[1].trim() || '';
     const publishedValue = body.match(/^Published:[ \t]*(.*)$/im)?.[1].trim() || '';
     const published = publishedValue === 'YYYY-MM-DD' ? '' : publishedValue;
     return { title: links[0].label, url: links[0].url, authors, published, links };
 }
 for (const entry of entries) {
-    if (!validDate(entry.date) || !['Research', 'Projects', 'Notes'].includes(entry.category)) throw new Error(`${entry.source}: invalid date or category`);
-    entry.sections = sections(entry.body);
+    if (!validDate(entry.date)) throw new Error(`${entry.source}: date must be a valid YYYY-MM-DD date`);
+    if (entry.category && !['Research', 'Projects', 'Notes'].includes(entry.category)) throw new Error(`${entry.source}: invalid category`);
     entry.papers = [];
     entry.outputs = '';
+    const reflections = [];
+    const legacyPaper = entry.paper && {
+        title: entry.paperTitle || entry.title || 'Paper', url: entry.paper, authors: entry.authors || '', published: entry.published || '',
+        links: [{ label: 'Paper', url: entry.paper }], takeaways: ''
+    };
     let currentPaper;
-    for (const section of entry.sections) {
+    for (const section of sections(entry.body)) {
         if (/^paper$/i.test(section.title)) {
-            currentPaper = { ...paperLink(section.body, entry.source), takeaways: '' };
-            entry.papers.push(currentPaper);
+            const paper = paperLink(section.body);
+            currentPaper = paper && { ...paper, takeaways: '' };
+            if (currentPaper) entry.papers.push(currentPaper);
+            else if (section.body) reflections.push(section.source);
         } else if (/^takeaways$/i.test(section.title)) {
-            // Compatibility with older single-paper notes that use metadata for Paper.
-            if (!currentPaper && entry.paper) {
-                currentPaper = { title: entry.paperTitle || entry.title, url: entry.paper, authors: entry.authors || '', published: entry.published || '', links: [{ label: 'Paper', url: entry.paper }], takeaways: '' };
-                entry.papers.push(currentPaper);
+            if (!currentPaper && legacyPaper && !entry.papers.length) {
+                currentPaper = legacyPaper;
+                entry.papers.push(legacyPaper);
             }
-            if (!currentPaper) throw new Error(`${entry.source}: put a Paper section before its Takeaways`);
-            currentPaper.takeaways += blocks(section.body, '.');
+            if (currentPaper) currentPaper.takeaways += blocks(section.body, '.');
+            else if (section.body) reflections.push(section.source);
         } else if (/^outputs?$/i.test(section.title)) {
             entry.outputs += blocks(section.body, '.', true);
+        } else {
+            reflections.push(section.source);
         }
     }
-    if (!entry.papers.length && entry.paper) entry.papers.push({ title: entry.paperTitle || entry.title, url: entry.paper, authors: entry.authors || '', published: entry.published || '', links: [{ label: 'Paper', url: entry.paper }], takeaways: '' });
-    if (!entry.papers.length) throw new Error(`${entry.source}: add at least one Paper section`);
+    if (!entry.papers.length && legacyPaper) entry.papers.push(legacyPaper);
     for (const paper of entry.papers) {
         if (!/^https?:\/\//.test(paper.url)) throw new Error(`${entry.source}: invalid paper URL`);
         paper.takeaways ||= blocks(entry.takeaway || 'Notes in progress.', '.');
     }
+    entry.reflections = markdown.render(reflections.join('\n\n'), { rootPage: true });
 }
 entries.sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 const grouped = new Map();
@@ -117,12 +134,14 @@ for (const entry of entries) {
     grouped.get(entry.date).push(entry);
 }
 const days = [...grouped].map(([date, documents]) => {
-    const categories = [...new Set(documents.map(document => document.category))];
+    const categories = [...new Set(documents.map(document => document.category).filter(Boolean))];
     const tags = [...new Set(documents.map(document => document.tag).filter(Boolean))];
-    const title = documents.find(document => document.dayTitle)?.dayTitle || documents.find(document => document.papers.length > 1)?.title || (documents.length === 1 ? documents[0].title : 'A day of learning');
+    const titled = documents.filter(document => document.title);
+    const title = documents.find(document => document.dayTitle)?.dayTitle || titled.find(document => document.papers.length > 1)?.title || (titled.length > 1 ? 'A day of learning' : titled[0]?.title || '');
     const papers = documents.flatMap(document => document.papers);
     const outputs = documents.map(document => document.outputs).join('');
-    return { date, title, categories, tag: tags.join(' · '), papers, outputs };
+    const reflections = documents.map(document => document.reflections).join('');
+    return { date, title, categories, tag: tags.join(' · '), papers, outputs, reflections };
 });
 await mkdir('dist', { recursive: true });
 for (const file of ['index.html', 'style.css', 'app.js']) await copyFile(file, `dist/${file}`);

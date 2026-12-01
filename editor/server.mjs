@@ -113,7 +113,7 @@ export function createEditor(config, fetcher = fetch) {
                 for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 256000) throw fail(413, '文件过大。'); }
                 let input; try { input = JSON.parse(body); } catch { throw fail(400, '请求格式无效。'); }
                 if (typeof input.content !== 'string') throw fail(400, '缺少内容。');
-                if (url.pathname === '/api/preview') return json({ html: markdown.render(input.content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')) });
+                if (url.pathname === '/api/preview') return json({ html: markdown.render(input.content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')) });
                 if (!validPath(input.path) || !/^[a-f0-9]{40}$/.test(input.sha || '')) throw fail(400, '文件或版本无效。');
                 if (session.busy) throw fail(409, '上一次提交仍在处理中。');
                 session.busy = true;
