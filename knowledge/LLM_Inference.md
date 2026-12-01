@@ -184,7 +184,34 @@ For TTFT = 500 ms, TPOT = 30 ms and 200 output tokens, latency is 6.47 seconds a
 | Prefill-decode disaggregation | Optimize phases separately |
 | KV cache compression | Reduce long-context memory |
 
-## 10. Inference pseudocode
+## 10. LLM Inference Optimization Map
+
+- Model Loading
+
+Offloading · Quantization · Weight Prefetch
+TPI-LLM Sliding Window
+
+- Prefill
+
+FlashAttention · Chunked Prefill · Parallelism
+Jupiter Intra-Sequence Pipeline
+
+- KV Cache
+
+PagedAttention · GQA · KV Quantization
+降低缓存和内存管理开销
+
+- Decoding
+
+Speculative Decoding · Batching
+Jupiter Outline-based Decoding
+
+- Distributed Execution
+
+Tensor Parallelism · Pipeline Parallelism
+TPI-LLM Star-based AllReduce
+
+15. Complete inference pseudocode
 
 ```python
 model = load_model()
