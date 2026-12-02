@@ -38,11 +38,17 @@ Four parallelism we already have:
 
    Seperate model based on transformer layer, pass through immediate features between adjacent devices.
 
+   fewer synchronization points
+
 Juipter choose PP as basic framework because the communication cost is the lowest.
 PP problem: single request cannot fully use computation ability of all devices.
 
 ## Contribution 1: Intra-Sequence Pipeline Parallelism
 
-![Contribution 1](images_jupiter/Contribution%201.png)
+![Contribution 1](images_jupiter/Contribution_1.png)
 
-虽然解决了内存不足的问题，但是没有充分实现计算加速。
+low hardware utilization
+
+
+![Jupiter system overview](images_jupiter/system_overview.png)
+
