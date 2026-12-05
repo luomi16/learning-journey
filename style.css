@@ -273,6 +273,12 @@ footer { border-top: 1px solid var(--border); padding: 25px 0 32px; font-size: 1
     .study-sidebar { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media(max-width:600px) {
+    .markdown-table table:has(thead th:nth-child(2):last-child),
+    .markdown-table table:has(thead th[style="text-align:right"]:nth-child(3):last-child) {
+        min-width: 0;
+        table-layout: auto;
+    }
+    .markdown-table table:has(thead th[style="text-align:right"]:nth-child(3):last-child) th:first-child { width: auto; }
     .shell { padding: 0 12px; }
     .topbar { min-height: 80px; gap: 12px; }
     .brand { gap: 12px; font-size: 9px; letter-spacing: .7px; }
